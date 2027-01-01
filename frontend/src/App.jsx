@@ -98,8 +98,18 @@ export default function App() {
         return false;
       }
       if (query) {
-        const hay = `${s.id} ${s.name} ${s.email} ${s.course}`.toLowerCase();
-        return hay.includes(query);
+        const idStr = String(s.id ?? '').toLowerCase();
+        const nameStr = String(s.name ?? '').toLowerCase();
+        const emailStr = String(s.email ?? '').toLowerCase();
+        const courseStr = String(s.course ?? '').toLowerCase();
+
+        return (
+          idStr.includes(query) ||
+          (idStr !== '' && `#${idStr}`.includes(query)) ||
+          nameStr.includes(query) ||
+          emailStr.includes(query) ||
+          courseStr.includes(query)
+        );
       }
       return true;
     });

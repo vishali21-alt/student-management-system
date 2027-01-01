@@ -9,37 +9,22 @@ import {
   ShieldCheck,
   PencilLine,
 } from 'lucide-react';
-import {
-  DEPARTMENTS,
-  DEPARTMENT_COURSES,
-  YEARS_OF_STUDY,
-  GENDER_OPTIONS,
-} from '../data/constants.js';
-import {
-  generateStudentId,
-  validateStudent,
-  getInitials,
-} from '../utils/studentUtils.js';
+import { COURSE_SUGGESTIONS } from '../data/constants.js';
+import { validateStudent, getInitials } from '../utils/studentUtils.js';
 
-function createEmptyForm(studentId) {
+function createEmptyForm() {
   return {
-    id: studentId,
-    fullName: '',
+    name: '',
     email: '',
-    phone: '',
-    gender: '',
-    dob: '',
-    department: '',
+    age: '',
     course: '',
-    yearOfStudy: '',
-    status: 'Active',
-    address: '',
   };
 }
 
 export default function StudentForm({
   students,
   editingStudent,
+  isSubmitting = false,
   onSubmitStudent,
   onCancelEdit,
   onNotifyError,
@@ -48,44 +33,33 @@ export default function StudentForm({
 
   const [formData, setFormData] = useState(() =>
     editingStudent
-      ? { ...editingStudent }
-      : createEmptyForm(generateStudentId(students))
+      ? {
+          name: editingStudent.name || '',
+          email: editingStudent.email || '',
+          age: editingStudent.age ?? '',
+          course: editingStudent.course || '',
+        }
+      : createEmptyForm()
   );
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
     if (editingStudent) {
-      setFormData({ ...editingStudent });
+      setFormData({
+        name: editingStudent.name || '',
+        email: editingStudent.email || '',
+        age: editingStudent.age ?? '',
+        course: editingStudent.course || '',
+      });
     } else {
-      setFormData(createEmptyForm(generateStudentId(students)));
+      setFormData(createEmptyForm());
     }
     setErrors({});
-    // Intentionally reset form when switching between create and edit targets
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingStudent]);
-
-  useEffect(() => {
-    if (!editingStudent) {
-      const nextId = generateStudentId(students);
-      setFormData((prev) => (prev.id === nextId ? prev : { ...prev, id: nextId }));
-    }
-  }, [students, editingStudent]);
-
-  const availableCourses = formData.department
-    ? DEPARTMENT_COURSES[formData.department] || []
-    : [];
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
-    setFormData((prev) => {
-      const updated = { ...prev, [name]: value };
-      // Reset course when department changes so course matches faculty
-      if (name === 'department' && value !== prev.department) {
-        updated.course = '';
-      }
-      return updated;
-    });
+    setFormData((prev) => ({ ...prev, [name]: value }));
 
     if (errors[name]) {
       setErrors((prev) => {
@@ -94,26 +68,25 @@ export default function StudentForm({
         return next;
       });
     }
-    if (name === 'department' && errors.course) {
-      setErrors((prev) => {
-        const next = { ...prev };
-        delete next.course;
-        return next;
-      });
-    }
   };
 
   const handleReset = () => {
-    if (isEditing) {
-      setFormData({ ...editingStudent });
+    if (isEditing && editingStudent) {
+      setFormData({
+        name: editingStudent.name || '',
+        email: editingStudent.email || '',
+        age: editingStudent.age ?? '',
+        course: editingStudent.course || '',
+      });
     } else {
-      setFormData(createEmptyForm(generateStudentId(students)));
+      setFormData(createEmptyForm());
     }
     setErrors({});
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
 
     const validationErrors = validateStudent(
       formData,
@@ -138,15 +111,16 @@ export default function StudentForm({
     }
 
     const cleaned = {
-      ...formData,
-      fullName: formData.fullName.trim(),
-      email: formData.email.trim().toLowerCase(),
-      phone: formData.phone.trim(),
-      address: formData.address.trim(),
+      name: formData.name.trim(),
+      email: formData.email.trim(),
+      age: Number(formData.age),
+      course: formData.course.trim(),
     };
 
     onSubmitStudent(cleaned, isEditing);
   };
+
+  const displayId = isEditing ? `#${editingStudent.id}` : 'Auto-assigned';
 
   return (
     <div className="page-enter">
@@ -157,8 +131,8 @@ export default function StudentForm({
           </h2>
           <p className="page-subheading">
             {isEditing
-              ? `Modifying details for ${editingStudent.fullName} (${editingStudent.id}).`
-              : 'Fill out all required fields below to register a new student in the system.'}
+              ? `Modifying details for ${editingStudent.name} (ID #${editingStudent.id}).`
+              : 'Fill out the fields below to save a new student directly to MySQL.'}
           </p>
         </div>
       </div>
@@ -170,15 +144,16 @@ export default function StudentForm({
             <span>
               Editing Mode — Student ID{' '}
               <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--blue-700)' }}>
-                {editingStudent.id}
+                #{editingStudent.id}
               </span>{' '}
-              is locked to preserve record identity.
+              is assigned by MySQL and cannot be changed.
             </span>
           </div>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={onCancelEdit}
+            disabled={isSubmitting}
           >
             <X size={14} />
             <span>Cancel Edit</span>
@@ -189,8 +164,7 @@ export default function StudentForm({
       <div className="form-layout">
         <form className="card" onSubmit={handleSubmit} noValidate>
           <div className="card-body">
-            {/* Section 1: Personal Info */}
-            <div className="form-section-title">Personal Information</div>
+            <div className="form-section-title">Student Details</div>
             <div className="form-grid">
               <div className="form-field">
                 <label className="form-label" htmlFor="field-id">
@@ -198,52 +172,36 @@ export default function StudentForm({
                 </label>
                 <input
                   id="field-id"
-                  name="id"
                   type="text"
                   className="form-control readonly-id"
-                  value={formData.id}
+                  value={displayId}
                   readOnly
                 />
                 <span className="form-hint">
-                  {isEditing ? 'Existing unique ID' : 'Automatically generated'}
+                  {isEditing ? 'MySQL primary key' : 'Generated by MySQL on save'}
                 </span>
               </div>
 
               <div className="form-field">
-                <label className="form-label" htmlFor="field-status">
-                  Enrollment Status
-                </label>
-                <select
-                  id="field-status"
-                  name="status"
-                  className="form-control"
-                  value={formData.status}
-                  onChange={handleChange}
-                >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </select>
-                <span className="form-hint">Counts toward active student total</span>
-              </div>
-
-              <div className="form-field">
-                <label className="form-label" htmlFor="field-fullName">
+                <label className="form-label" htmlFor="field-name">
                   Full Name <span className="required-star">*</span>
                 </label>
                 <input
-                  id="field-fullName"
-                  name="fullName"
+                  id="field-name"
+                  name="name"
                   type="text"
-                  className={`form-control ${errors.fullName ? 'error' : ''}`}
-                  value={formData.fullName}
+                  className={`form-control ${errors.name ? 'error' : ''}`}
+                  value={formData.name}
                   onChange={handleChange}
-                  placeholder="e.g. Jordan Rivera"
-                  aria-invalid={Boolean(errors.fullName)}
+                  placeholder="e.g. Kishore Kumar"
+                  maxLength={100}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.name)}
                 />
-                {errors.fullName && (
+                {errors.name && (
                   <span className="field-error" role="alert">
                     <AlertCircle size={13} />
-                    {errors.fullName}
+                    {errors.name}
                   </span>
                 )}
               </div>
@@ -259,7 +217,9 @@ export default function StudentForm({
                   className={`form-control ${errors.email ? 'error' : ''}`}
                   value={formData.email}
                   onChange={handleChange}
-                  placeholder="e.g. jordan.rivera@university.edu"
+                  placeholder="e.g. student@example.com"
+                  maxLength={150}
+                  disabled={isSubmitting}
                   aria-invalid={Boolean(errors.email)}
                 />
                 {errors.email && (
@@ -271,183 +231,58 @@ export default function StudentForm({
               </div>
 
               <div className="form-field">
-                <label className="form-label" htmlFor="field-phone">
-                  Phone Number <span className="required-star">*</span>
+                <label className="form-label" htmlFor="field-age">
+                  Age <span className="required-star">*</span>
                 </label>
                 <input
-                  id="field-phone"
-                  name="phone"
-                  type="tel"
-                  className={`form-control ${errors.phone ? 'error' : ''}`}
-                  value={formData.phone}
+                  id="field-age"
+                  name="age"
+                  type="number"
+                  min="1"
+                  max="120"
+                  step="1"
+                  className={`form-control ${errors.age ? 'error' : ''}`}
+                  value={formData.age}
                   onChange={handleChange}
-                  placeholder="e.g. +1 (555) 123-4567"
-                  aria-invalid={Boolean(errors.phone)}
+                  placeholder="e.g. 20"
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.age)}
                 />
-                {errors.phone && (
+                {errors.age && (
                   <span className="field-error" role="alert">
                     <AlertCircle size={13} />
-                    {errors.phone}
-                  </span>
-                )}
-              </div>
-
-              <div className="form-field">
-                <label className="form-label" htmlFor="field-gender">
-                  Gender <span className="required-star">*</span>
-                </label>
-                <select
-                  id="field-gender"
-                  name="gender"
-                  className={`form-control ${errors.gender ? 'error' : ''}`}
-                  value={formData.gender}
-                  onChange={handleChange}
-                  aria-invalid={Boolean(errors.gender)}
-                >
-                  <option value="">Select gender...</option>
-                  {GENDER_OPTIONS.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
-                </select>
-                {errors.gender && (
-                  <span className="field-error" role="alert">
-                    <AlertCircle size={13} />
-                    {errors.gender}
-                  </span>
-                )}
-              </div>
-
-              <div className="form-field">
-                <label className="form-label" htmlFor="field-dob">
-                  Date of Birth <span className="required-star">*</span>
-                </label>
-                <input
-                  id="field-dob"
-                  name="dob"
-                  type="date"
-                  max={new Date().toISOString().split('T')[0]}
-                  className={`form-control ${errors.dob ? 'error' : ''}`}
-                  value={formData.dob}
-                  onChange={handleChange}
-                  aria-invalid={Boolean(errors.dob)}
-                />
-                {errors.dob && (
-                  <span className="field-error" role="alert">
-                    <AlertCircle size={13} />
-                    {errors.dob}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Section 2: Academic Details */}
-            <div className="form-section-title">Academic Details</div>
-            <div className="form-grid">
-              <div className="form-field">
-                <label className="form-label" htmlFor="field-department">
-                  Department <span className="required-star">*</span>
-                </label>
-                <select
-                  id="field-department"
-                  name="department"
-                  className={`form-control ${errors.department ? 'error' : ''}`}
-                  value={formData.department}
-                  onChange={handleChange}
-                  aria-invalid={Boolean(errors.department)}
-                >
-                  <option value="">Select department...</option>
-                  {DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
-                    </option>
-                  ))}
-                </select>
-                {errors.department && (
-                  <span className="field-error" role="alert">
-                    <AlertCircle size={13} />
-                    {errors.department}
-                  </span>
-                )}
-              </div>
-
-              <div className="form-field">
-                <label className="form-label" htmlFor="field-course">
-                  Course <span className="required-star">*</span>
-                </label>
-                <select
-                  id="field-course"
-                  name="course"
-                  className={`form-control ${errors.course ? 'error' : ''}`}
-                  value={formData.course}
-                  onChange={handleChange}
-                  disabled={!formData.department}
-                  aria-invalid={Boolean(errors.course)}
-                >
-                  <option value="">
-                    {formData.department
-                      ? 'Select course...'
-                      : 'Choose a department first'}
-                  </option>
-                  {availableCourses.map((course) => (
-                    <option key={course} value={course}>
-                      {course}
-                    </option>
-                  ))}
-                </select>
-                {errors.course && (
-                  <span className="field-error" role="alert">
-                    <AlertCircle size={13} />
-                    {errors.course}
-                  </span>
-                )}
-              </div>
-
-              <div className="form-field">
-                <label className="form-label" htmlFor="field-yearOfStudy">
-                  Year of Study <span className="required-star">*</span>
-                </label>
-                <select
-                  id="field-yearOfStudy"
-                  name="yearOfStudy"
-                  className={`form-control ${errors.yearOfStudy ? 'error' : ''}`}
-                  value={formData.yearOfStudy}
-                  onChange={handleChange}
-                  aria-invalid={Boolean(errors.yearOfStudy)}
-                >
-                  <option value="">Select year...</option>
-                  {YEARS_OF_STUDY.map((yr) => (
-                    <option key={yr} value={yr}>
-                      {yr}
-                    </option>
-                  ))}
-                </select>
-                {errors.yearOfStudy && (
-                  <span className="field-error" role="alert">
-                    <AlertCircle size={13} />
-                    {errors.yearOfStudy}
+                    {errors.age}
                   </span>
                 )}
               </div>
 
               <div className="form-field full-width">
-                <label className="form-label" htmlFor="field-address">
-                  Address <span className="required-star">*</span>
+                <label className="form-label" htmlFor="field-course">
+                  Course <span className="required-star">*</span>
                 </label>
-                <textarea
-                  id="field-address"
-                  name="address"
-                  className={`form-control ${errors.address ? 'error' : ''}`}
-                  value={formData.address}
+                <input
+                  id="field-course"
+                  name="course"
+                  type="text"
+                  list="course-suggestions"
+                  className={`form-control ${errors.course ? 'error' : ''}`}
+                  value={formData.course}
                   onChange={handleChange}
-                  placeholder="Street address, apartment/suite, city, state, postal code"
-                  aria-invalid={Boolean(errors.address)}
+                  placeholder="e.g. Computer Science"
+                  maxLength={100}
+                  disabled={isSubmitting}
+                  aria-invalid={Boolean(errors.course)}
                 />
-                {errors.address && (
+                <datalist id="course-suggestions">
+                  {COURSE_SUGGESTIONS.map((course) => (
+                    <option key={course} value={course} />
+                  ))}
+                </datalist>
+                <span className="form-hint">Choose a suggestion or enter any course name</span>
+                {errors.course && (
                   <span className="field-error" role="alert">
                     <AlertCircle size={13} />
-                    {errors.address}
+                    {errors.course}
                   </span>
                 )}
               </div>
@@ -459,6 +294,7 @@ export default function StudentForm({
                   type="button"
                   className="btn btn-ghost"
                   onClick={onCancelEdit}
+                  disabled={isSubmitting}
                   style={{ marginRight: 'auto' }}
                 >
                   <X size={15} />
@@ -470,14 +306,23 @@ export default function StudentForm({
                 type="button"
                 className="btn btn-secondary"
                 onClick={handleReset}
+                disabled={isSubmitting}
               >
                 <RotateCcw size={15} />
                 <span>{isEditing ? 'Revert Changes' : 'Clear Form'}</span>
               </button>
 
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
                 {isEditing ? <Save size={15} /> : <UserPlus size={15} />}
-                <span>{isEditing ? 'Update Student' : 'Register Student'}</span>
+                <span>
+                  {isSubmitting
+                    ? isEditing
+                      ? 'Updating...'
+                      : 'Saving...'
+                    : isEditing
+                    ? 'Update Student'
+                    : 'Register Student'}
+                </span>
               </button>
             </div>
           </div>
@@ -488,41 +333,33 @@ export default function StudentForm({
           <div className="id-card-visual">
             <div className="id-card-top">
               <span className="id-card-org">Student Identity Card</span>
-              <span
-                className={`id-card-chip ${formData.status === 'Inactive' ? 'inactive' : ''}`}
-              >
-                {formData.status}
-              </span>
+              <span className="id-card-chip">{isEditing ? 'Saved' : 'New'}</span>
             </div>
 
             <div className="id-card-profile">
               <div className="id-card-avatar">
-                {getInitials(formData.fullName || 'New Student')}
+                {getInitials(formData.name || 'New Student')}
               </div>
               <div style={{ minWidth: 0 }}>
                 <div className="id-card-name">
-                  {formData.fullName.trim() || 'Student Full Name'}
+                  {formData.name.trim() || 'Student Full Name'}
                 </div>
-                <div className="id-card-id">{formData.id}</div>
+                <div className="id-card-id">{displayId}</div>
               </div>
             </div>
 
             <div className="id-card-details">
               <div className="id-card-row">
-                <span>Department</span>
-                <span>{formData.department || 'Not selected'}</span>
+                <span>Email</span>
+                <span>{formData.email.trim() || '—'}</span>
+              </div>
+              <div className="id-card-row">
+                <span>Age</span>
+                <span>{formData.age !== '' ? `${formData.age} yrs` : '—'}</span>
               </div>
               <div className="id-card-row">
                 <span>Course</span>
-                <span>{formData.course || 'Not selected'}</span>
-              </div>
-              <div className="id-card-row">
-                <span>Year</span>
-                <span>{formData.yearOfStudy || '—'}</span>
-              </div>
-              <div className="id-card-row">
-                <span>Email</span>
-                <span>{formData.email.trim() || '—'}</span>
+                <span>{formData.course.trim() || 'Not specified'}</span>
               </div>
             </div>
           </div>
@@ -531,26 +368,29 @@ export default function StudentForm({
             <ShieldCheck size={17} />
             <div>
               <strong style={{ color: 'var(--navy-900)', display: 'block', marginBottom: 2 }}>
-                Validation Protected
+                Synced with MySQL
               </strong>
-              All required fields, email uniqueness, and phone formats are checked before saving
-              to browser LocalStorage.
+              Records are validated on both client and server and persisted directly to the
+              MySQL database via the Express REST API.
             </div>
           </div>
 
-          {Object.keys(errors).length === 0 && formData.fullName.trim() && formData.email.trim() && (
-            <div
-              className="preview-note"
-              style={{
-                background: 'var(--success-50)',
-                borderColor: 'var(--success-100)',
-                color: 'var(--success-600)',
-              }}
-            >
-              <CheckCircle2 size={16} style={{ color: 'var(--success-600)' }} />
-              <span>Preview updates live as you complete the registration form.</span>
-            </div>
-          )}
+          {Object.keys(errors).length === 0 &&
+            formData.name.trim() &&
+            formData.email.trim() &&
+            formData.course.trim() && (
+              <div
+                className="preview-note"
+                style={{
+                  background: 'var(--success-50)',
+                  borderColor: 'var(--success-100)',
+                  color: 'var(--success-600)',
+                }}
+              >
+                <CheckCircle2 size={16} style={{ color: 'var(--success-600)' }} />
+                <span>Ready to save to MySQL.</span>
+              </div>
+            )}
         </aside>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { UserPlus, Download } from 'lucide-react';
+import { UserPlus, Download, RefreshCw, AlertCircle } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import Navbar from './components/Navbar.jsx';
 import Dashboard from './components/Dashboard.jsx';
@@ -9,26 +9,21 @@ import StudentTable from './components/StudentTable.jsx';
 import ConfirmationModal from './components/ConfirmationModal.jsx';
 import StudentDetailModal from './components/StudentDetailModal.jsx';
 import Toast from './components/Toast.jsx';
-import { STORAGE_KEY, INITIAL_STUDENTS } from './data/constants.js';
-import { exportStudentsToCSV } from './utils/studentUtils.js';
-
-function loadInitialStudents() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) {
-        return parsed;
-      }
-    }
-  } catch {
-    // Fallback to initial seed records if storage is corrupted or unavailable
-  }
-  return INITIAL_STUDENTS;
-}
+import {
+  fetchStudents,
+  createStudentRecord,
+  updateStudentRecord,
+  deleteStudentRecord,
+} from './services/api.js';
+import { exportStudentsToCSV, getAgeGroup } from './utils/studentUtils.js';
 
 export default function App() {
-  const [students, setStudents] = useState(loadInitialStudents);
+  const [students, setStudents] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
   const [activeView, setActiveView] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -37,21 +32,11 @@ export default function App() {
   const [detailTarget, setDetailTarget] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState('All');
-  const [yearFilter, setYearFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [sortConfig, setSortConfig] = useState({ key: 'createdAt', direction: 'desc' });
+  const [courseFilter, setCourseFilter] = useState('All');
+  const [ageGroupFilter, setAgeGroupFilter] = useState('All');
+  const [sortConfig, setSortConfig] = useState({ key: 'created_at', direction: 'desc' });
 
   const [toast, setToast] = useState(null);
-
-  // Persist students to LocalStorage whenever records change
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
-    } catch {
-      // Ignore storage quota errors gracefully
-    }
-  }, [students]);
 
   const showToast = useCallback((type, title, message = '') => {
     setToast({ type, title, message, id: Date.now() });
@@ -61,26 +46,59 @@ export default function App() {
     setToast(null);
   }, []);
 
-  const activeStudentsCount = useMemo(
-    () => students.filter((s) => s.status === 'Active').length,
-    [students]
+  const loadStudents = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) {
+        setIsLoading(true);
+      }
+      setLoadError('');
+      try {
+        const records = await fetchStudents();
+        setStudents(records);
+      } catch (err) {
+        const message =
+          err.message || 'Unable to reach the backend API. Make sure the server is running.';
+        setLoadError(message);
+        showToast('error', 'Failed to Load Students', message);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [showToast]
   );
+
+  // Initial load from GET /api/students
+  useEffect(() => {
+    loadStudents();
+  }, [loadStudents]);
+
+  const availableCourses = useMemo(() => {
+    const set = new Set();
+    students.forEach((s) => {
+      if (s.course && String(s.course).trim()) {
+        set.add(String(s.course).trim());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [students]);
+
+  const recentCount = useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 86400000;
+    return students.filter((s) => new Date(s.created_at).getTime() >= sevenDaysAgo).length;
+  }, [students]);
 
   const filteredStudents = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
     const matches = students.filter((s) => {
-      if (departmentFilter !== 'All' && s.department !== departmentFilter) {
+      if (courseFilter !== 'All' && s.course !== courseFilter) {
         return false;
       }
-      if (yearFilter !== 'All' && s.yearOfStudy !== yearFilter) {
-        return false;
-      }
-      if (statusFilter !== 'All' && s.status !== statusFilter) {
+      if (ageGroupFilter !== 'All' && getAgeGroup(s.age) !== ageGroupFilter) {
         return false;
       }
       if (query) {
-        const hay = `${s.id} ${s.fullName} ${s.email}`.toLowerCase();
+        const hay = `${s.id} ${s.name} ${s.email} ${s.course}`.toLowerCase();
         return hay.includes(query);
       }
       return true;
@@ -91,10 +109,16 @@ export default function App() {
       let valA = a[key] ?? '';
       let valB = b[key] ?? '';
 
-      if (key === 'createdAt') {
-        valA = new Date(valA).getTime() || 0;
-        valB = new Date(valB).getTime() || 0;
-        return direction === 'asc' ? valA - valB : valB - valA;
+      if (key === 'id' || key === 'age') {
+        const numA = Number(valA) || 0;
+        const numB = Number(valB) || 0;
+        return direction === 'asc' ? numA - numB : numB - numA;
+      }
+
+      if (key === 'created_at') {
+        const timeA = new Date(valA).getTime() || 0;
+        const timeB = new Date(valB).getTime() || 0;
+        return direction === 'asc' ? timeA - timeB : timeB - timeA;
       }
 
       const comp = String(valA).localeCompare(String(valB), undefined, {
@@ -102,13 +126,12 @@ export default function App() {
       });
       return direction === 'asc' ? comp : -comp;
     });
-  }, [students, searchQuery, departmentFilter, yearFilter, statusFilter, sortConfig]);
+  }, [students, searchQuery, courseFilter, ageGroupFilter, sortConfig]);
 
   const resetFilters = () => {
     setSearchQuery('');
-    setDepartmentFilter('All');
-    setYearFilter('All');
-    setStatusFilter('All');
+    setCourseFilter('All');
+    setAgeGroupFilter('All');
   };
 
   const handleNavigate = (view) => {
@@ -125,37 +148,44 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSubmitStudent = (studentData, isEditing) => {
-    if (isEditing) {
-      setStudents((prev) =>
-        prev.map((s) =>
-          s.id === studentData.id
-            ? { ...studentData, createdAt: s.createdAt, updatedAt: new Date().toISOString() }
-            : s
-        )
-      );
-      setEditingStudent(null);
-      setActiveView('students');
+  // POST /api/students or PUT /api/students/:id
+  const handleSubmitStudent = async (studentData, isEditing) => {
+    setIsSubmitting(true);
+    try {
+      if (isEditing && editingStudent) {
+        const response = await updateStudentRecord(editingStudent.id, studentData);
+        await loadStudents({ silent: true });
+        setEditingStudent(null);
+        setActiveView('students');
+        showToast(
+          'success',
+          'Student Updated',
+          response?.message || `${studentData.name} (#${editingStudent.id}) has been updated.`
+        );
+      } else {
+        const response = await createStudentRecord(studentData);
+        const createdId = response?.data?.id;
+        await loadStudents({ silent: true });
+        setActiveView('students');
+        resetFilters();
+        showToast(
+          'success',
+          'Student Registered',
+          createdId
+            ? `${studentData.name} was assigned ID #${createdId}.`
+            : response?.message || `${studentData.name} has been registered.`
+        );
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
       showToast(
-        'success',
-        'Student Updated',
-        `${studentData.fullName} (${studentData.id}) has been updated successfully.`
+        'error',
+        isEditing ? 'Update Failed' : 'Registration Failed',
+        err.message || 'An unexpected error occurred while saving the student record.'
       );
-    } else {
-      const newRecord = {
-        ...studentData,
-        createdAt: new Date().toISOString(),
-      };
-      setStudents((prev) => [newRecord, ...prev]);
-      setActiveView('students');
-      resetFilters();
-      showToast(
-        'success',
-        'Student Registered',
-        `${newRecord.fullName} was assigned ID ${newRecord.id}.`
-      );
+    } finally {
+      setIsSubmitting(false);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleStartEdit = (student) => {
@@ -170,40 +200,31 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleConfirmDelete = () => {
+  // DELETE /api/students/:id
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     const removed = deleteTarget;
-    setStudents((prev) => prev.filter((s) => s.id !== removed.id));
-    if (editingStudent && editingStudent.id === removed.id) {
-      setEditingStudent(null);
-    }
-    setDeleteTarget(null);
-    showToast(
-      'info',
-      'Student Deleted',
-      `${removed.fullName} (${removed.id}) has been removed.`
-    );
-  };
-
-  const handleToggleStatus = (studentId) => {
-    let nextStatus = 'Active';
-    let targetName = '';
-    setStudents((prev) =>
-      prev.map((s) => {
-        if (s.id === studentId) {
-          nextStatus = s.status === 'Active' ? 'Inactive' : 'Active';
-          targetName = s.fullName;
-          return { ...s, status: nextStatus };
-        }
-        return s;
-      })
-    );
-    if (targetName) {
+    setIsDeleting(true);
+    try {
+      const response = await deleteStudentRecord(removed.id);
+      setStudents((prev) => prev.filter((s) => s.id !== removed.id));
+      if (editingStudent && editingStudent.id === removed.id) {
+        setEditingStudent(null);
+      }
+      setDeleteTarget(null);
       showToast(
         'info',
-        'Status Updated',
-        `${targetName} is now marked as ${nextStatus}.`
+        'Student Deleted',
+        response?.message || `${removed.name} (#${removed.id}) has been removed.`
       );
+    } catch (err) {
+      showToast(
+        'error',
+        'Delete Failed',
+        err.message || 'Failed to delete the student record.'
+      );
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -216,23 +237,22 @@ export default function App() {
     });
   };
 
-  const handleFilterByDepartment = (dept) => {
+  const handleFilterByCourse = (course) => {
     resetFilters();
-    setDepartmentFilter(dept);
+    setCourseFilter(course);
     setActiveView('students');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFilterByYear = (year) => {
+  const handleFilterByAgeGroup = (group) => {
     resetFilters();
-    setYearFilter(year);
+    setAgeGroupFilter(group);
     setActiveView('students');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFilterByStatus = (status) => {
+  const handleViewAllStudents = () => {
     resetFilters();
-    setStatusFilter(status);
     setActiveView('students');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -253,7 +273,8 @@ export default function App() {
         activeView={activeView}
         onNavigate={handleNavigate}
         totalStudents={students.length}
-        activeStudents={activeStudentsCount}
+        uniqueCourses={availableCourses.length}
+        recentStudents={recentCount}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         onExportCSV={handleExportCSV}
@@ -264,19 +285,52 @@ export default function App() {
           activeView={activeView}
           isEditing={Boolean(editingStudent)}
           totalStudents={students.length}
+          isLoading={isLoading}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onQuickRegister={handleQuickRegister}
           onGoToStudents={() => handleNavigate('students')}
         />
 
         <main className="app-content">
+          {loadError && !isLoading && (
+            <div
+              className="card"
+              role="alert"
+              style={{
+                marginBottom: 20,
+                padding: '14px 18px',
+                borderColor: 'var(--danger-100, #FEE2E2)',
+                background: 'var(--danger-50, #FEF2F2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--danger-600, #DC2626)' }}>
+                <AlertCircle size={18} />
+                <span style={{ fontSize: 13.5, fontWeight: 500 }}>{loadError}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => loadStudents()}
+              >
+                <RefreshCw size={14} />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
           {activeView === 'dashboard' && (
             <Dashboard
               students={students}
+              isLoading={isLoading}
               onNavigate={handleNavigate}
-              onFilterByDepartment={handleFilterByDepartment}
-              onFilterByYear={handleFilterByYear}
-              onFilterByStatus={handleFilterByStatus}
+              onFilterByCourse={handleFilterByCourse}
+              onFilterByAgeGroup={handleFilterByAgeGroup}
+              onViewAllStudents={handleViewAllStudents}
               onViewStudent={setDetailTarget}
               onEditStudent={handleStartEdit}
               onDeleteStudent={setDeleteTarget}
@@ -287,6 +341,7 @@ export default function App() {
             <StudentForm
               students={students}
               editingStudent={editingStudent}
+              isSubmitting={isSubmitting}
               onSubmitStudent={handleSubmitStudent}
               onCancelEdit={handleCancelEdit}
               onNotifyError={(msg) => showToast('error', 'Validation Failed', msg)}
@@ -299,11 +354,21 @@ export default function App() {
                 <div>
                   <h2 className="page-heading">Student Directory</h2>
                   <p className="page-subheading">
-                    Search, sort, inspect, edit, or delete registered student profiles.
+                    Search, sort, inspect, edit, or delete student records stored in MySQL.
                   </p>
                 </div>
 
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => loadStudents()}
+                    disabled={isLoading}
+                    title="Refresh records from backend API"
+                  >
+                    <RefreshCw size={15} />
+                    <span>Refresh</span>
+                  </button>
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -327,12 +392,11 @@ export default function App() {
               <SearchBar
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
-                departmentFilter={departmentFilter}
-                onDepartmentChange={setDepartmentFilter}
-                yearFilter={yearFilter}
-                onYearChange={setYearFilter}
-                statusFilter={statusFilter}
-                onStatusChange={setStatusFilter}
+                courseFilter={courseFilter}
+                onCourseChange={setCourseFilter}
+                ageGroupFilter={ageGroupFilter}
+                onAgeGroupChange={setAgeGroupFilter}
+                courses={availableCourses}
                 resultCount={filteredStudents.length}
                 totalCount={students.length}
                 onResetFilters={resetFilters}
@@ -341,12 +405,12 @@ export default function App() {
               <StudentTable
                 students={filteredStudents}
                 totalStudents={students.length}
+                isLoading={isLoading}
                 sortConfig={sortConfig}
                 onSort={handleSort}
                 onViewStudent={setDetailTarget}
                 onEditStudent={handleStartEdit}
                 onDeleteStudent={setDeleteTarget}
-                onToggleStatus={handleToggleStatus}
                 onResetFilters={resetFilters}
                 onRegisterClick={handleQuickRegister}
               />
@@ -356,9 +420,9 @@ export default function App() {
 
         <footer className="app-footer">
           <span>
-            <strong>STUDENT MANAGEMENT SYSTEM</strong> • Built with React &amp; Vite
+            <strong>STUDENT MANAGEMENT SYSTEM</strong> • React, Vite, Express &amp; MySQL
           </span>
-          <span>Data persists automatically in browser LocalStorage</span>
+          <span>Connected to live MySQL database via REST API</span>
         </footer>
       </div>
 
@@ -372,11 +436,14 @@ export default function App() {
       <ConfirmationModal
         isOpen={Boolean(deleteTarget)}
         title="Delete Student Record"
-        message="Are you sure you want to permanently remove this student record from the system? This action cannot be undone."
-        confirmLabel="Delete Student"
+        message="Are you sure you want to permanently remove this student record from MySQL? This action cannot be undone."
+        confirmLabel={isDeleting ? 'Deleting...' : 'Delete Student'}
+        isDeleting={isDeleting}
         student={deleteTarget}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => {
+          if (!isDeleting) setDeleteTarget(null);
+        }}
       />
 
       <Toast toast={toast} onDismiss={dismissToast} />

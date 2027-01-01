@@ -12,13 +12,14 @@ export default function Sidebar({
   activeView,
   onNavigate,
   totalStudents,
-  activeStudents,
+  uniqueCourses = 0,
+  recentStudents = 0,
   isOpen,
   onClose,
   onExportCSV,
 }) {
-  const activePercent =
-    totalStudents > 0 ? Math.round((activeStudents / totalStudents) * 100) : 0;
+  const recentPercent =
+    totalStudents > 0 ? Math.round((recentStudents / totalStudents) * 100) : 0;
 
   const navItems = [
     {
@@ -101,7 +102,7 @@ export default function Sidebar({
             <span>Enrollment Pulse</span>
             <span className="live-indicator">
               <span className="live-dot" />
-              Live
+              MySQL
             </span>
           </div>
 
@@ -111,19 +112,19 @@ export default function Sidebar({
               <div className="overview-stat-label">Registered</div>
             </div>
             <div>
-              <div className="overview-stat-val">{activeStudents}</div>
-              <div className="overview-stat-label">Active</div>
+              <div className="overview-stat-val">{uniqueCourses}</div>
+              <div className="overview-stat-label">Courses</div>
             </div>
           </div>
 
           <div className="overview-progress-track">
             <div
               className="overview-progress-fill"
-              style={{ width: `${activePercent}%` }}
+              style={{ width: `${recentPercent}%` }}
             />
           </div>
           <div className="overview-caption">
-            {activePercent}% active student rate
+            {recentPercent}% added in the last 7 days
           </div>
         </div>
 

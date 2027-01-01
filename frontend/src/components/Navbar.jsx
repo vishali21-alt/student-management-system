@@ -11,6 +11,7 @@ export default function Navbar({
   activeView,
   isEditing,
   totalStudents,
+  isLoading = false,
   onOpenMobileMenu,
   onQuickRegister,
   onGoToStudents,
@@ -45,10 +46,14 @@ export default function Navbar({
           type="button"
           className="navbar-pill"
           onClick={onGoToStudents}
-          title="View all student records stored in LocalStorage"
+          title="View all student records stored in MySQL"
         >
           <Database size={13} />
-          <span>{totalStudents} {totalStudents === 1 ? 'Record' : 'Records'} Saved</span>
+          <span>
+            {isLoading
+              ? 'Loading...'
+              : `${totalStudents} ${totalStudents === 1 ? 'Record' : 'Records'} in MySQL`}
+          </span>
         </button>
 
         <button

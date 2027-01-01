@@ -1,25 +1,30 @@
 import React from 'react';
 import { Search, X, RotateCcw } from 'lucide-react';
-import { DEPARTMENTS, YEARS_OF_STUDY } from '../data/constants.js';
+
+const AGE_GROUPS = [
+  'Under 18',
+  '18–20 yrs',
+  '21–23 yrs',
+  '24–26 yrs',
+  '27+ yrs',
+];
 
 export default function SearchBar({
   searchQuery,
   onSearchChange,
-  departmentFilter,
-  onDepartmentChange,
-  yearFilter,
-  onYearChange,
-  statusFilter,
-  onStatusChange,
+  courseFilter,
+  onCourseChange,
+  ageGroupFilter,
+  onAgeGroupChange,
+  courses = [],
   resultCount,
   totalCount,
   onResetFilters,
 }) {
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
-    departmentFilter !== 'All' ||
-    yearFilter !== 'All' ||
-    statusFilter !== 'All';
+    courseFilter !== 'All' ||
+    ageGroupFilter !== 'All';
 
   return (
     <div className="card toolbar-card">
@@ -31,8 +36,8 @@ export default function SearchBar({
             className="search-input"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search by student name, ID (STU-...), or email..."
-            aria-label="Search students by name, ID, or email"
+            placeholder="Search by name, ID, email, or course..."
+            aria-label="Search students by name, ID, email, or course"
           />
           {searchQuery && (
             <button
@@ -48,41 +53,30 @@ export default function SearchBar({
 
         <select
           className="filter-select"
-          value={departmentFilter}
-          onChange={(e) => onDepartmentChange(e.target.value)}
-          aria-label="Filter by department"
+          value={courseFilter}
+          onChange={(e) => onCourseChange(e.target.value)}
+          aria-label="Filter by course"
         >
-          <option value="All">All Departments</option>
-          {DEPARTMENTS.map((dept) => (
-            <option key={dept} value={dept}>
-              {dept}
+          <option value="All">All Courses</option>
+          {courses.map((course) => (
+            <option key={course} value={course}>
+              {course}
             </option>
           ))}
         </select>
 
         <select
           className="filter-select"
-          value={yearFilter}
-          onChange={(e) => onYearChange(e.target.value)}
-          aria-label="Filter by year of study"
+          value={ageGroupFilter}
+          onChange={(e) => onAgeGroupChange(e.target.value)}
+          aria-label="Filter by age group"
         >
-          <option value="All">All Years</option>
-          {YEARS_OF_STUDY.map((yr) => (
-            <option key={yr} value={yr}>
-              {yr}
+          <option value="All">All Ages</option>
+          {AGE_GROUPS.map((group) => (
+            <option key={group} value={group}>
+              {group}
             </option>
           ))}
-        </select>
-
-        <select
-          className="filter-select"
-          value={statusFilter}
-          onChange={(e) => onStatusChange(e.target.value)}
-          aria-label="Filter by status"
-        >
-          <option value="All">All Status</option>
-          <option value="Active">Active</option>
-          <option value="Inactive">Inactive</option>
         </select>
       </div>
 

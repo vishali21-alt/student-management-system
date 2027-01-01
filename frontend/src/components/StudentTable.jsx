@@ -7,23 +7,24 @@ import {
   ArrowUp,
   ArrowDown,
   Mail,
-  Phone,
   BookOpen,
+  Calendar,
+  Hash,
   SearchX,
   UserPlus,
   RotateCcw,
 } from 'lucide-react';
-import { getInitials, getDepartmentStyle } from '../utils/studentUtils.js';
+import { getInitials, getCourseStyle, formatDate } from '../utils/studentUtils.js';
 
 export default function StudentTable({
   students,
   totalStudents,
+  isLoading = false,
   sortConfig,
   onSort,
   onViewStudent,
   onEditStudent,
   onDeleteStudent,
-  onToggleStatus,
   onResetFilters,
   onRegisterClick,
 }) {
@@ -35,6 +36,17 @@ export default function StudentTable({
       <ArrowDown size={12} />
     );
   };
+
+  if (isLoading) {
+    return (
+      <div className="card">
+        <div className="empty-state">
+          <h3 className="empty-title">Loading students...</h3>
+          <p className="empty-desc">Fetching student records from the MySQL database.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (students.length === 0) {
     const isCompletelyEmpty = totalStudents === 0;
@@ -49,8 +61,8 @@ export default function StudentTable({
           </h3>
           <p className="empty-desc">
             {isCompletelyEmpty
-              ? 'Your student directory is currently empty. Add your first student to get started.'
-              : 'Try adjusting your search query or clearing your active department, year, or status filters.'}
+              ? 'Your MySQL student directory is currently empty. Add your first student to get started.'
+              : 'Try adjusting your search query or clearing your active course or age filters.'}
           </p>
           {isCompletelyEmpty ? (
             <button type="button" className="btn btn-primary" onClick={onRegisterClick}>
@@ -81,44 +93,58 @@ export default function StudentTable({
                   className={`sort-btn ${sortConfig.key === 'id' ? 'active' : ''}`}
                   onClick={() => onSort('id')}
                 >
-                  Student ID {renderSortIcon('id')}
+                  ID {renderSortIcon('id')}
                 </button>
               </th>
               <th>
                 <button
                   type="button"
-                  className={`sort-btn ${sortConfig.key === 'fullName' ? 'active' : ''}`}
-                  onClick={() => onSort('fullName')}
+                  className={`sort-btn ${sortConfig.key === 'name' ? 'active' : ''}`}
+                  onClick={() => onSort('name')}
                 >
-                  Name {renderSortIcon('fullName')}
+                  Name {renderSortIcon('name')}
                 </button>
               </th>
               <th>Email</th>
-              <th>Phone</th>
               <th>
                 <button
                   type="button"
-                  className={`sort-btn ${sortConfig.key === 'department' ? 'active' : ''}`}
-                  onClick={() => onSort('department')}
+                  className={`sort-btn ${sortConfig.key === 'age' ? 'active' : ''}`}
+                  onClick={() => onSort('age')}
                 >
-                  Department {renderSortIcon('department')}
+                  Age {renderSortIcon('age')}
                 </button>
               </th>
-              <th>Course</th>
-              <th>Status</th>
+              <th>
+                <button
+                  type="button"
+                  className={`sort-btn ${sortConfig.key === 'course' ? 'active' : ''}`}
+                  onClick={() => onSort('course')}
+                >
+                  Course {renderSortIcon('course')}
+                </button>
+              </th>
+              <th>
+                <button
+                  type="button"
+                  className={`sort-btn ${sortConfig.key === 'created_at' ? 'active' : ''}`}
+                  onClick={() => onSort('created_at')}
+                >
+                  Registered {renderSortIcon('created_at')}
+                </button>
+              </th>
               <th className="align-right">Actions</th>
             </tr>
           </thead>
 
           <tbody>
             {students.map((student) => {
-              const deptStyle = getDepartmentStyle(student.department);
-              const isActive = student.status === 'Active';
+              const courseStyle = getCourseStyle(student.course);
 
               return (
                 <tr key={student.id}>
                   <td>
-                    <span className="id-badge">{student.id}</span>
+                    <span className="id-badge">#{student.id}</span>
                   </td>
 
                   <td>
@@ -126,12 +152,12 @@ export default function StudentTable({
                       <div
                         className="avatar-circle"
                         style={{
-                          backgroundColor: deptStyle.bg,
-                          color: deptStyle.text,
-                          borderColor: deptStyle.border,
+                          backgroundColor: courseStyle.bg,
+                          color: courseStyle.text,
+                          borderColor: courseStyle.border,
                         }}
                       >
-                        {getInitials(student.fullName)}
+                        {getInitials(student.name)}
                       </div>
                       <div>
                         <button
@@ -139,9 +165,9 @@ export default function StudentTable({
                           className="student-name-btn"
                           onClick={() => onViewStudent(student)}
                         >
-                          {student.fullName}
+                          {student.name}
                         </button>
-                        <div className="cell-sub">{student.yearOfStudy}</div>
+                        <div className="cell-sub">ID #{student.id}</div>
                       </div>
                     </div>
                   </td>
@@ -153,36 +179,24 @@ export default function StudentTable({
                   </td>
 
                   <td>
-                    <span className="cell-phone">{student.phone}</span>
+                    <span className="cell-phone">{student.age} yrs</span>
                   </td>
 
                   <td>
                     <span
                       className="dept-pill"
                       style={{
-                        backgroundColor: deptStyle.bg,
-                        color: deptStyle.text,
-                        borderColor: deptStyle.border,
+                        backgroundColor: courseStyle.bg,
+                        color: courseStyle.text,
+                        borderColor: courseStyle.border,
                       }}
                     >
-                      {student.department}
+                      {student.course}
                     </span>
                   </td>
 
                   <td>
-                    <div className="cell-course">{student.course}</div>
-                  </td>
-
-                  <td>
-                    <button
-                      type="button"
-                      className={`status-pill ${isActive ? 'active' : 'inactive'}`}
-                      onClick={() => onToggleStatus(student.id)}
-                      title="Click to toggle Active / Inactive status"
-                    >
-                      <span className="status-dot" />
-                      {student.status}
-                    </button>
+                    <div className="cell-course">{formatDate(student.created_at)}</div>
                   </td>
 
                   <td>
@@ -192,7 +206,7 @@ export default function StudentTable({
                         className="icon-btn view"
                         onClick={() => onViewStudent(student)}
                         title="View student profile"
-                        aria-label={`View ${student.fullName}`}
+                        aria-label={`View ${student.name}`}
                       >
                         <Eye size={15} />
                       </button>
@@ -201,7 +215,7 @@ export default function StudentTable({
                         className="icon-btn edit"
                         onClick={() => onEditStudent(student)}
                         title="Edit student"
-                        aria-label={`Edit ${student.fullName}`}
+                        aria-label={`Edit ${student.name}`}
                       >
                         <Pencil size={15} />
                       </button>
@@ -210,7 +224,7 @@ export default function StudentTable({
                         className="icon-btn delete"
                         onClick={() => onDeleteStudent(student)}
                         title="Delete student"
-                        aria-label={`Delete ${student.fullName}`}
+                        aria-label={`Delete ${student.name}`}
                       >
                         <Trash2 size={15} />
                       </button>
@@ -226,8 +240,7 @@ export default function StudentTable({
       {/* Mobile Responsive Card View */}
       <div className="mobile-student-cards">
         {students.map((student) => {
-          const deptStyle = getDepartmentStyle(student.department);
-          const isActive = student.status === 'Active';
+          const courseStyle = getCourseStyle(student.course);
 
           return (
             <div key={student.id} className="mobile-student-card">
@@ -236,12 +249,12 @@ export default function StudentTable({
                   <div
                     className="avatar-circle"
                     style={{
-                      backgroundColor: deptStyle.bg,
-                      color: deptStyle.text,
-                      borderColor: deptStyle.border,
+                      backgroundColor: courseStyle.bg,
+                      color: courseStyle.text,
+                      borderColor: courseStyle.border,
                     }}
                   >
-                    {getInitials(student.fullName)}
+                    {getInitials(student.name)}
                   </div>
                   <div>
                     <button
@@ -249,22 +262,13 @@ export default function StudentTable({
                       className="student-name-btn"
                       onClick={() => onViewStudent(student)}
                     >
-                      {student.fullName}
+                      {student.name}
                     </button>
                     <div style={{ marginTop: 3 }}>
-                      <span className="id-badge">{student.id}</span>
+                      <span className="id-badge">#{student.id}</span>
                     </div>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  className={`status-pill ${isActive ? 'active' : 'inactive'}`}
-                  onClick={() => onToggleStatus(student.id)}
-                >
-                  <span className="status-dot" />
-                  {student.status}
-                </button>
               </div>
 
               <div className="mobile-card-fields">
@@ -275,14 +279,16 @@ export default function StudentTable({
                   </a>
                 </div>
                 <div className="mobile-field-row">
-                  <Phone size={14} color="var(--text-muted)" />
-                  <span className="cell-phone">{student.phone}</span>
+                  <Hash size={14} color="var(--text-muted)" />
+                  <span className="cell-phone">Age: {student.age}</span>
                 </div>
                 <div className="mobile-field-row">
                   <BookOpen size={14} color="var(--text-muted)" />
-                  <span>
-                    {student.course} • {student.yearOfStudy}
-                  </span>
+                  <span>{student.course}</span>
+                </div>
+                <div className="mobile-field-row">
+                  <Calendar size={14} color="var(--text-muted)" />
+                  <span>Registered {formatDate(student.created_at)}</span>
                 </div>
               </div>
 
@@ -290,12 +296,12 @@ export default function StudentTable({
                 <span
                   className="dept-pill"
                   style={{
-                    backgroundColor: deptStyle.bg,
-                    color: deptStyle.text,
-                    borderColor: deptStyle.border,
+                    backgroundColor: courseStyle.bg,
+                    color: courseStyle.text,
+                    borderColor: courseStyle.border,
                   }}
                 >
-                  {student.department}
+                  {student.course}
                 </span>
 
                 <div className="actions-group">
@@ -303,7 +309,7 @@ export default function StudentTable({
                     type="button"
                     className="icon-btn view"
                     onClick={() => onViewStudent(student)}
-                    aria-label={`View ${student.fullName}`}
+                    aria-label={`View ${student.name}`}
                   >
                     <Eye size={15} />
                   </button>
@@ -311,7 +317,7 @@ export default function StudentTable({
                     type="button"
                     className="icon-btn edit"
                     onClick={() => onEditStudent(student)}
-                    aria-label={`Edit ${student.fullName}`}
+                    aria-label={`Edit ${student.name}`}
                   >
                     <Pencil size={15} />
                   </button>
@@ -319,7 +325,7 @@ export default function StudentTable({
                     type="button"
                     className="icon-btn delete"
                     onClick={() => onDeleteStudent(student)}
-                    aria-label={`Delete ${student.fullName}`}
+                    aria-label={`Delete ${student.name}`}
                   >
                     <Trash2 size={15} />
                   </button>

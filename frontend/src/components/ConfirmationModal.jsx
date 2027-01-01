@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import { getInitials, getDepartmentStyle } from '../utils/studentUtils.js';
+import { getInitials, getCourseStyle } from '../utils/studentUtils.js';
 
 export default function ConfirmationModal({
   isOpen,
@@ -8,27 +8,28 @@ export default function ConfirmationModal({
   message = 'Are you sure you want to delete this student record? This action cannot be undone.',
   confirmLabel = 'Delete Record',
   cancelLabel = 'Cancel',
+  isDeleting = false,
   student,
   onConfirm,
   onCancel,
 }) {
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || isDeleting) return;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onCancel();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onCancel]);
+  }, [isOpen, isDeleting, onCancel]);
 
   if (!isOpen) return null;
 
-  const deptStyle = student ? getDepartmentStyle(student.department) : null;
+  const courseStyle = student ? getCourseStyle(student.course) : null;
 
   return (
     <div
       className="modal-backdrop"
-      onClick={onCancel}
+      onClick={isDeleting ? undefined : onCancel}
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
@@ -49,20 +50,20 @@ export default function ConfirmationModal({
               <div
                 className="avatar-circle"
                 style={{
-                  background: deptStyle.bg,
-                  color: deptStyle.text,
-                  borderColor: deptStyle.border,
+                  background: courseStyle.bg,
+                  color: courseStyle.text,
+                  borderColor: courseStyle.border,
                 }}
               >
-                {getInitials(student.fullName)}
+                {getInitials(student.name)}
               </div>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 700, color: 'var(--navy-900)', fontSize: 13.5 }}>
-                  {student.fullName}
+                  {student.name}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', wordBreak: 'break-word' }}>
                   <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-                    {student.id}
+                    #{student.id}
                   </span>{' '}
                   • {student.email}
                 </div>
@@ -76,6 +77,7 @@ export default function ConfirmationModal({
             type="button"
             className="btn btn-secondary"
             onClick={onCancel}
+            disabled={isDeleting}
           >
             {cancelLabel}
           </button>
@@ -83,6 +85,7 @@ export default function ConfirmationModal({
             type="button"
             className="btn btn-danger"
             onClick={onConfirm}
+            disabled={isDeleting}
             autoFocus
           >
             <Trash2 size={15} />

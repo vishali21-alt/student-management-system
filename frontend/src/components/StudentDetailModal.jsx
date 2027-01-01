@@ -30,11 +30,11 @@ export default function StudentDetailModal({
       <div className="modal-panel wide" onClick={(e) => e.stopPropagation()}>
         <div className="detail-header">
           <div className="id-card-avatar" aria-hidden="true">
-            {getInitials(student.fullName)}
+            {getInitials(student.name)}
           </div>
           <div style={{ minWidth: 0, paddingRight: 34 }}>
             <h2 id="detail-modal-title" style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2 }}>
-              {student.fullName}
+              {student.name}
             </h2>
             <div
               style={{
@@ -53,12 +53,7 @@ export default function StudentDetailModal({
                   fontWeight: 600,
                 }}
               >
-                {student.id}
-              </span>
-              <span
-                className={`id-card-chip ${student.status === 'Inactive' ? 'inactive' : ''}`}
-              >
-                {student.status}
+                ID #{student.id}
               </span>
             </div>
           </div>
@@ -84,15 +79,8 @@ export default function StudentDetailModal({
             </div>
 
             <div className="detail-field">
-              <div className="detail-field-label">Phone Number</div>
-              <div className="detail-field-value" style={{ fontFamily: 'var(--font-mono)', fontSize: 13 }}>
-                {student.phone}
-              </div>
-            </div>
-
-            <div className="detail-field">
-              <div className="detail-field-label">Department</div>
-              <div className="detail-field-value">{student.department}</div>
+              <div className="detail-field-label">Age</div>
+              <div className="detail-field-value">{student.age} years</div>
             </div>
 
             <div className="detail-field">
@@ -101,28 +89,8 @@ export default function StudentDetailModal({
             </div>
 
             <div className="detail-field">
-              <div className="detail-field-label">Year of Study</div>
-              <div className="detail-field-value">{student.yearOfStudy}</div>
-            </div>
-
-            <div className="detail-field">
-              <div className="detail-field-label">Gender</div>
-              <div className="detail-field-value">{student.gender}</div>
-            </div>
-
-            <div className="detail-field">
-              <div className="detail-field-label">Date of Birth</div>
-              <div className="detail-field-value">{formatDate(student.dob)}</div>
-            </div>
-
-            <div className="detail-field">
               <div className="detail-field-label">Registered On</div>
-              <div className="detail-field-value">{formatDate(student.createdAt)}</div>
-            </div>
-
-            <div className="detail-field full">
-              <div className="detail-field-label">Residential Address</div>
-              <div className="detail-field-value">{student.address}</div>
+              <div className="detail-field-value">{formatDate(student.created_at)}</div>
             </div>
           </div>
         </div>

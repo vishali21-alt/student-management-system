@@ -3,7 +3,7 @@ const dotenv = require('dotenv');
 
 dotenv.config();
 
-const pool = mysql.createPool({
+const dbConfig = {
   host: process.env.DB_HOST,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
@@ -12,7 +12,18 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-});
+};
+
+if (String(process.env.DB_SSL).toLowerCase() === 'true') {
+  const rejectUnauthorized =
+    String(process.env.DB_SSL_REJECT_UNAUTHORIZED).toLowerCase() !== 'false';
+  dbConfig.ssl = { rejectUnauthorized };
+  if (process.env.DB_SSL_CA) {
+    dbConfig.ssl.ca = process.env.DB_SSL_CA.replace(/\\n/g, '\n');
+  }
+}
+
+const pool = mysql.createPool(dbConfig);
 
 async function testConnection() {
   let connection;
